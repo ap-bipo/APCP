@@ -1,8 +1,8 @@
 {
   "name": "cp-runner-vn",
   "displayName": "APCP — macOS & Windows C++ Judge",
-  "description": "APCP (formerly CP Runner): Online Judge C++ runner for Competitive Programming on macOS & Windows — Time, Peak Memory, 64MB Stack, Unlimited Heuristic/Output-Only Mode, Contest Timer, Accent Themes, Stress-Testing (system(\"fc ...\")), Exam Mode, and C++17 Setup Wizard.",
-  "version": "1.1.0",
+  "description": "APCP: Minimalist Black & White Competitive Programming C++ Judge for macOS & Windows — AC/TLE/MLE/RTE, Unlimited Heuristic Mode, Contest Timer, Stress-Testing (system(\"fc ...\")), Exam Mode & C++17 Setup Wizard.",
+  "version": "1.2.0",
   "publisher": "ap-bipo",
   "license": "MIT",
   "icon": "assets/icon.png",
@@ -197,24 +197,14 @@
           "default": true,
           "description": "Clear the APCP terminal output before each run."
         },
-        "cpRunner.accentTheme": {
+        "cpRunner.uiTheme": {
           "type": "string",
           "enum": [
-            "cyan",
-            "purple",
-            "emerald",
-            "amber",
-            "rose",
-            "custom"
+            "dark",
+            "light"
           ],
-          "default": "cyan",
-          "description": "Accent color theme for the APCP sidebar, setup wizard, and terminal judge output."
-        },
-        "cpRunner.customAccentColor": {
-          "type": "string",
-          "default": "#00E5FF",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
-          "description": "Custom HEX accent color (#RRGGBB) used when cpRunner.accentTheme is set to 'custom'."
+          "default": "dark",
+          "description": "Minimalist monochrome theme for APCP UI and terminal output (dark or light — black & white only)."
         },
         "cpRunner.language": {
           "type": "string",

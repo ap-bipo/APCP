@@ -16,7 +16,7 @@ USER_EXTRA_FLAGS="${CP_EXTRA_FLAGS:--O2 -Wall -Wextra -Wshadow}"
 KEEP_EXE="${CP_KEEP_EXE:-true}"
 ENABLE_WIN_COMPAT="${CP_WIN_COMPAT:-true}"
 LANG_MODE="${CP_LANG:-en}"
-ACCENT_RGB="${CP_ACCENT_RGB:-}"
+UI_THEME="${CP_THEME:-dark}"
 
 UNLIMITED_TIME=false
 if [ "$TIME_LIMIT" = "0" ] || { [[ "$TIME_LIMIT" =~ ^-?[0-9]+$ ]] && [ "$TIME_LIMIT" -le 0 ]; }; then
@@ -107,25 +107,25 @@ fi
 MEMORY_LIMIT_KB=$((MEMORY_LIMIT_MB * 1024))
 MEMORY_LIMIT_BYTES=$((MEMORY_LIMIT_MB * 1024 * 1024))
 
-# --- Colors for output ---
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-CYAN='\033[0;36m'
-MAGENTA='\033[0;35m'
-NC='\033[0m' # No Color
+# --- Minimalist Monochrome Output Styles (Black & White only) ---
+NC='\033[0m'
 BOLD='\033[1m'
 DIM='\033[2m'
+INV='\033[7m'
 
-if [[ "$ACCENT_RGB" =~ ^[0-9]{1,3}\;[0-9]{1,3}\;[0-9]{1,3}$ ]]; then
-    ACCENT="\033[38;2;${ACCENT_RGB}m"
+if [ "$UI_THEME" = "light" ]; then
+    HI='\033[1;30m'
+    LINE='\033[2;30m'
 else
-    ACCENT="${CYAN}"
+    HI='\033[1;97m'
+    LINE='\033[2;37m'
 fi
+
+HR='────────────────────────────────────────'
 
 # --- Input validation ---
 if [ -z "$1" ]; then
-    echo -e "${RED}✗ Error: No source file provided${NC}"
+    echo -e "${HI}✗ Error:${NC} No source file provided"
     echo "Usage: $0 <source_file.cpp>"
     exit 1
 fi
@@ -146,15 +146,15 @@ TIME_LOG=$(mktemp 2>/dev/null || mktemp -t cpp_runner_time.XXXXXX 2>/dev/null ||
 
 # --- Verify compiler exists & check for Apple Clang masquerading as g++ ---
 if ! command -v "$COMPILER" >/dev/null 2>&1; then
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${LINE}${HR}${NC}"
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${RED}✗ Lỗi: Không tìm thấy trình biên dịch '${COMPILER}'.${NC}"
-        echo -e "${YELLOW}  → Hãy mở Command Palette (Cmd+Shift+P / Ctrl+Shift+P) và chạy \"APCP: Setup C++17 Environment\".${NC}"
+        echo -e "${HI}✗ Lỗi: Không tìm thấy '${COMPILER}'.${NC}"
+        echo -e "${DIM}  Chạy \"APCP: Setup C++17 Environment\" trong Command Palette.${NC}"
     else
-        echo -e "${RED}✗ Error: Compiler '${COMPILER}' not found.${NC}"
-        echo -e "${YELLOW}  → Open Command Palette (Cmd+Shift+P / Ctrl+Shift+P) and run \"APCP: Setup C++17 Environment\".${NC}"
+        echo -e "${HI}✗ Error: Compiler '${COMPILER}' not found.${NC}"
+        echo -e "${DIM}  Run \"APCP: Setup C++17 Environment\" in Command Palette.${NC}"
     fi
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${LINE}${HR}${NC}"
     rm -f "$TIME_LOG"
     exit 1
 fi
@@ -162,15 +162,15 @@ fi
 if [ "$IS_MAC" = true ]; then
     if "$COMPILER" --version 2>&1 | grep -qi "clang"; then
         if grep -Eq '#[[:space:]]*include[[:space:]]*<bits/stdc\+\+\.h>' "$SOURCE_FILE" 2>/dev/null; then
-            echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+            echo -e "${LINE}${HR}${NC}"
             if [ "$LANG_MODE" = "vi" ]; then
-                echo -e "${RED}✗ Lỗi: '${COMPILER}' trên máy bạn là Apple Clang, không hỗ trợ <bits/stdc++.h>.${NC}"
-                echo -e "${YELLOW}  → Hãy mở Command Palette (Cmd+Shift+P) và chạy \"APCP: Setup C++17 Environment\" để cài GNU GCC qua Homebrew.${NC}"
+                echo -e "${HI}✗ Lỗi: '${COMPILER}' là Apple Clang (thiếu <bits/stdc++.h>).${NC}"
+                echo -e "${DIM}  Chạy \"APCP: Setup C++17 Environment\" để cài GNU GCC.${NC}"
             else
-                echo -e "${RED}✗ Error: '${COMPILER}' is Apple Clang, which does not include <bits/stdc++.h>.${NC}"
-                echo -e "${YELLOW}  → Open Command Palette (Cmd+Shift+P) and run \"APCP: Setup C++17 Environment\" to install GNU GCC via Homebrew.${NC}"
+                echo -e "${HI}✗ Error: '${COMPILER}' is Apple Clang (no <bits/stdc++.h>).${NC}"
+                echo -e "${DIM}  Run \"APCP: Setup C++17 Environment\" to install GNU GCC.${NC}"
             fi
-            echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+            echo -e "${LINE}${HR}${NC}"
             rm -f "$TIME_LOG"
             exit 1
         fi
@@ -184,8 +184,8 @@ if grep -Eq '^[[:space:]]*([^/]|/[^/])*system[[:space:]]*\(' "$SOURCE_FILE" 2>/d
 fi
 
 # --- Compilation ---
-echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
-echo -e "${BOLD}⚙ Compiling${NC} ${FILENAME} (${COMPILER}) ..."
+echo -e "${LINE}${HR}${NC}"
+echo -e "${HI}APCP${NC} ${DIM}· ${FILENAME} (${COMPILER})${NC}"
 
 COMPILE_ARGS=("-std=${CPP_STD}")
 if [ -n "$USER_EXTRA_FLAGS" ]; then
@@ -205,25 +205,19 @@ fi
 COMPILE_STATUS=$?
 
 if [ $COMPILE_STATUS -ne 0 ]; then
-    echo -e "${RED}✗ Compilation Error (CE)${NC}"
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${INV} ✗ CE ${NC} ${HI}Compilation Error${NC}"
+    echo -e "${LINE}${HR}${NC}"
     rm -f "$TIME_LOG"
     exit 1
 fi
 
-echo -e "${GREEN}✓ Compiled successfully${NC}"
-echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 if [ "$UNLIMITED_TIME" = true ]; then
-    if [ "$LANG_MODE" = "vi" ]; then
-        TIME_LIMIT_LABEL="∞ (Không giới hạn)"
-    else
-        TIME_LIMIT_LABEL="∞ (No Limit)"
-    fi
+    TIME_LIMIT_LABEL="∞"
 else
     TIME_LIMIT_LABEL="${TIME_LIMIT}s"
 fi
-echo -e "${DIM}  Time Limit : ${TIME_LIMIT_LABEL}  |  Memory Limit : ${MEMORY_LIMIT_MB} MB  |  Stack : $((STACK_LIMIT / 1024)) MB${NC}"
-echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${HI}✓ Compiled${NC} ${DIM}· ${TIME_LIMIT_LABEL} | ${MEMORY_LIMIT_MB}M | $((STACK_LIMIT / 1024))M${NC}"
+echo -e "${LINE}${HR}${NC}"
 
 # --- Detect input file used by fopen(..., "r") or freopen(..., "r", stdin) in source ---
 detect_input_file() {
@@ -257,43 +251,36 @@ fi
 
 if [ "$IS_STRESS_TEST" = true ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${YELLOW}🧪 Chế độ sinh test / tự chấm (Stress Test)${NC}"
-        echo -e "${DIM}  (Time Limit tắt, hỗ trợ system(\"*.exe\") & system(\"fc ...\"), nhấn Ctrl+C để dừng)${NC}"
+        echo -e "${HI}Stress Test${NC} ${DIM}(Ctrl+C để dừng)${NC}"
     else
-        echo -e "${YELLOW}🧪 Stress-Test / Judge Mode${NC}"
-        echo -e "${DIM}  (Time Limit disabled; supports system(\"*.exe\") & system(\"fc ...\"); press Ctrl+C to stop)${NC}"
+        echo -e "${HI}Stress Test${NC} ${DIM}(Ctrl+C to stop)${NC}"
     fi
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${LINE}${HR}${NC}"
 elif [ "$INTERACTIVE" = true ]; then
     if [ "$LANG_MODE" = "vi" ]; then
         if [ -n "$INPUT_FILE" ]; then
-            echo -e "${YELLOW}⚠ Không tìm thấy / không mở được '${INPUT_FILE}' → nhập dữ liệu từ terminal${NC}"
+            echo -e "${DIM}Không thấy '${INPUT_FILE}' → nhập terminal (Ctrl+D/Z xong)${NC}"
         else
-            echo -e "${YELLOW}⌨ Không dùng file input → nhập dữ liệu từ terminal${NC}"
+            echo -e "${DIM}Nhập terminal (Ctrl+D/Z để kết thúc)${NC}"
         fi
-        echo -e "${DIM}  (Time Limit tắt ở chế độ này, nhấn Ctrl+D hoặc Ctrl+Z để kết thúc input)${NC}"
     else
         if [ -n "$INPUT_FILE" ]; then
-            echo -e "${YELLOW}⚠ Input file '${INPUT_FILE}' not found / unreadable → reading from terminal${NC}"
+            echo -e "${DIM}Missing '${INPUT_FILE}' → stdin (Ctrl+D/Z to end)${NC}"
         else
-            echo -e "${YELLOW}⌨ No input file detected → reading from terminal${NC}"
+            echo -e "${DIM}Terminal stdin (Ctrl+D/Z to end)${NC}"
         fi
-        echo -e "${DIM}  (Time Limit disabled in interactive mode; press Ctrl+D or Ctrl+Z to end input)${NC}"
     fi
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${LINE}${HR}${NC}"
 elif [ "$UNLIMITED_TIME" = true ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${YELLOW}∞ Chế độ Không giới hạn thời gian (Heuristic / Output-Only)${NC}"
-        echo -e "${DIM}  (Tắt Time Limit; vẫn giữ giới hạn RAM ${MEMORY_LIMIT_MB} MB an toàn; nhấn Ctrl+C hoặc Stop để dừng)${NC}"
+        echo -e "${HI}∞ Vô hạn${NC} ${DIM}(${INPUT_FILE} · Ctrl+C để dừng)${NC}"
     else
-        echo -e "${YELLOW}∞ Unlimited Time Mode (Heuristic / Output-Only)${NC}"
-        echo -e "${DIM}  (No Time Limit watchdog; Memory Limit ${MEMORY_LIMIT_MB} MB active; press Ctrl+C or Stop to interrupt)${NC}"
+        echo -e "${HI}∞ Unlimited${NC} ${DIM}(${INPUT_FILE} · Ctrl+C to stop)${NC}"
     fi
-    echo -e "${DIM}  📄 Input file: ${INPUT_FILE}${NC}"
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${LINE}${HR}${NC}"
 else
-    echo -e "${DIM}  📄 Input file: ${INPUT_FILE}${NC}"
-    echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+    echo -e "${DIM}Input : ${INPUT_FILE}${NC}"
+    echo -e "${LINE}${HR}${NC}"
 fi
 
 # Timestamp helper
@@ -531,7 +518,7 @@ if [ -n "$PEAK_MEM_BYTES" ] && [ "$PEAK_MEM_BYTES" != "0" ]; then
 fi
 
 echo ""
-echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${LINE}${HR}${NC}"
 
 # --- Verdict ---
 if [ -n "$PYTHON_CMD" ]; then
@@ -542,62 +529,56 @@ else
 fi
 
 if [ "$MEM_EXCEEDED" = true ]; then
-    echo -e "${RED}${BOLD}✗ Memory Limit Exceeded (MLE)${NC}"
+    echo -e "${INV} ✗ MLE ${NC} ${HI}Memory Limit Exceeded${NC}"
 elif [ "$USER_STOPPED" = true ] || [ $EXIT_CODE -eq 130 ] || [ $EXIT_CODE -eq 2 ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${YELLOW}${BOLD}⏹ Đã dừng bởi người dùng (Ngắt thủ công)${NC}"
+        echo -e "${INV} ⏹ STOP ${NC} ${HI}Đã dừng bởi người dùng${NC}"
     else
-        echo -e "${YELLOW}${BOLD}⏹ Stopped by user (Interrupted)${NC}"
+        echo -e "${INV} ⏹ STOP ${NC} ${HI}Stopped by user${NC}"
     fi
 elif [ $EXIT_CODE -eq 0 ]; then
-    echo -e "${GREEN}${BOLD}✓ Accepted (AC)${NC}"
+    echo -e "${INV} ✓ AC ${NC} ${HI}Accepted${NC}"
 elif [ $EXIT_CODE -eq 137 ] || [ $EXIT_CODE -eq 9 ]; then
     if [ "$INTERACTIVE" = false ] && [ "$UNLIMITED_TIME" = false ] && [ "$ELAPSED_INT" -ge "$TIME_LIMIT" ]; then
-        echo -e "${RED}${BOLD}✗ Time Limit Exceeded (TLE)${NC}"
+        echo -e "${INV} ✗ TLE ${NC} ${HI}Time Limit Exceeded${NC}"
     else
-        echo -e "${RED}${BOLD}✗ Memory Limit Exceeded (MLE)${NC}"
+        echo -e "${INV} ✗ MLE ${NC} ${HI}Memory Limit Exceeded${NC}"
     fi
 # Segmentation Fault (macOS/Linux/Windows 0xC0000005)
 elif [ $EXIT_CODE -eq 139 ] || [ $EXIT_CODE -eq 11 ] || [ $EXIT_CODE -eq 3221225477 ] || [ $EXIT_CODE -eq -1073741819 ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Segmentation Fault (Truy cập bộ nhớ không hợp lệ)"
+        echo -e "${INV} ✗ RTE ${NC} ${HI}Segmentation Fault${NC}"
     else
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Segmentation Fault (Invalid memory access)"
+        echo -e "${INV} ✗ RTE ${NC} ${HI}Segmentation Fault${NC}"
     fi
 # Stack Overflow (Windows 0xC00000FD)
 elif [ $EXIT_CODE -eq 3221225725 ] || [ $EXIT_CODE -eq -1073741571 ]; then
-    if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Stack Overflow (Đệ quy quá sâu / Tràn stack)"
-    else
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Stack Overflow (Deep recursion)"
-    fi
+    echo -e "${INV} ✗ RTE ${NC} ${HI}Stack Overflow${NC}"
 # Division by zero (macOS/Linux/Windows 0xC0000094)
 elif [ $EXIT_CODE -eq 136 ] || [ $EXIT_CODE -eq 8 ] || [ $EXIT_CODE -eq 3221225620 ] || [ $EXIT_CODE -eq -1073741676 ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Floating point exception (Chia cho 0)"
+        echo -e "${INV} ✗ RTE ${NC} ${HI}Chia cho 0${NC}"
     else
-        echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Floating point exception (Division by zero)"
+        echo -e "${INV} ✗ RTE ${NC} ${HI}Division by zero${NC}"
     fi
 # Aborted assertion failed
 elif [ $EXIT_CODE -eq 134 ] || [ $EXIT_CODE -eq 6 ] || [ $EXIT_CODE -eq 3221225478 ] || [ $EXIT_CODE -eq -1073741818 ]; then
-    echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — Aborted (assertion failed)"
+    echo -e "${INV} ✗ RTE ${NC} ${HI}Aborted (assertion failed)${NC}"
 else
-    echo -e "${RED}${BOLD}✗ Runtime Error (RTE)${NC} — exit code: ${EXIT_CODE}"
+    echo -e "${INV} ✗ RTE ${NC} ${HI}Exit code ${EXIT_CODE}${NC}"
 fi
 
-if [ "$IS_STRESS_TEST" = true ]; then
-    echo -e "  ${ACCENT}⏱ Time   :${NC} ${ELAPSED}s"
-elif [ "$INTERACTIVE" = true ]; then
+if [ "$INTERACTIVE" = true ] && [ "$IS_STRESS_TEST" = false ]; then
     if [ "$LANG_MODE" = "vi" ]; then
-        echo -e "  ${ACCENT}⏱ Time   :${NC} ${ELAPSED}s ${DIM}(gồm cả thời gian nhập)${NC}"
+        echo -e "${DIM}Time   :${NC} ${HI}${ELAPSED}s${NC} ${DIM}(+ nhập)${NC}"
     else
-        echo -e "  ${ACCENT}⏱ Time   :${NC} ${ELAPSED}s ${DIM}(includes typing time)${NC}"
+        echo -e "${DIM}Time   :${NC} ${HI}${ELAPSED}s${NC} ${DIM}(+ input)${NC}"
     fi
 else
-    echo -e "  ${ACCENT}⏱ Time   :${NC} ${ELAPSED}s"
+    echo -e "${DIM}Time   :${NC} ${HI}${ELAPSED}s${NC}"
 fi
-echo -e "  ${ACCENT}💾 Memory :${NC} ${PEAK_MEM_DISPLAY}"
-echo -e "${ACCENT}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+echo -e "${DIM}Memory :${NC} ${HI}${PEAK_MEM_DISPLAY}${NC}"
+echo -e "${LINE}${HR}${NC}"
 
 # --- Cleanup ---
 rm -f "$TIME_LOG"

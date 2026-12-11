@@ -338,20 +338,16 @@ export class ContestTimerManager implements vscode.Disposable {
     const m = getMessages(lang).timer;
 
     if (snap.isFinished) {
-      this.statusBarItem.text = `$(bell-dot) ${snap.displayText}`;
+      this.statusBarItem.text = `$(bell) ${snap.displayText}`;
       this.statusBarItem.tooltip = m.statusTooltipFinished;
-      this.statusBarItem.backgroundColor = new vscode.ThemeColor(
-        'statusBarItem.errorBackground'
-      );
+      this.statusBarItem.backgroundColor = undefined;
       return;
     }
 
     if (snap.isWarning) {
       this.statusBarItem.text = `$(warning) ${snap.displayText}`;
       this.statusBarItem.tooltip = m.statusTooltipWarning(snap.displayText);
-      this.statusBarItem.backgroundColor = new vscode.ThemeColor(
-        'statusBarItem.warningBackground'
-      );
+      this.statusBarItem.backgroundColor = undefined;
       return;
     }
 

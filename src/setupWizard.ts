@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { detectEnvironment, EnvItem, EnvReport, verifyCpp17, VerifyResult } from './envCheck';
 import { getMessages, Lang, resolveLang } from './i18n';
-import { resolveAccentTheme } from './themePalette';
+import { resolveUiTheme, UiThemeMode } from './themePalette';
 
 function escapeHtml(text: string): string {
   return text
@@ -69,7 +69,7 @@ export class SetupWizardPanel {
         }
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration('cpRunner.accentTheme') || e.affectsConfiguration('cpRunner.customAccentColor')) {
+        if (e.affectsConfiguration('cpRunner.uiTheme')) {
           this.render();
         }
       })
@@ -78,7 +78,7 @@ export class SetupWizardPanel {
     this.panel.onDidDispose(() => this.dispose(), null, this.disposables);
 
     this.panel.webview.onDidReceiveMessage(
-      async (message: { type?: string; id?: string; lang?: Lang }) => {
+      async (message: { type?: string; id?: string; lang?: Lang; mode?: UiThemeMode }) => {
         if (!message || typeof message.type !== 'string') {
           return;
         }
@@ -91,6 +91,13 @@ export class SetupWizardPanel {
             if (message.lang === 'en' || message.lang === 'vi') {
               this.lang = message.lang;
               await this.refresh();
+            }
+            break;
+          case 'setUiTheme':
+            if (message.mode === 'dark' || message.mode === 'light') {
+              await vscode.workspace
+                .getConfiguration('cpRunner')
+                .update('uiTheme', message.mode, vscode.ConfigurationTarget.Global);
             }
             break;
           case 'install':
@@ -167,8 +174,12 @@ export class SetupWizardPanel {
   private renderCard(item: EnvItem): string {
     const m = getMessages(this.lang).wizard;
     const badgeClass =
-      item.status === 'ok' ? 'badge-ok' : item.status === 'warn' ? 'badge-warn' : 'badge-missing';
-    const badgeIcon = item.status === 'ok' ? '✅' : item.status === 'warn' ? '⚠️' : '❌';
+      item.status === 'ok'
+        ? 'badge-ok'
+        : item.status === 'warn'
+          ? 'badge-warn'
+          : 'badge-missing';
+    const badgeSymbol = item.status === 'ok' ? '●' : item.status === 'warn' ? '◐' : '○';
     const badgeText =
       item.status === 'ok'
         ? m.statusOk
@@ -186,7 +197,7 @@ export class SetupWizardPanel {
             <h3>${escapeHtml(item.name)}</h3>
             <span class="tag">${escapeHtml(tagText)}</span>
           </div>
-          <span class="badge ${badgeClass}">${badgeIcon} ${escapeHtml(badgeText)}</span>
+          <span class="badge ${badgeClass}">${badgeSymbol} ${escapeHtml(badgeText)}</span>
         </div>
         <p class="desc">${escapeHtml(item.description)}</p>
         <div class="detail">${escapeHtml(item.detail)}</div>
@@ -204,7 +215,7 @@ export class SetupWizardPanel {
     const m = getMessages(this.lang);
     this.panel.title = m.wizard.title;
 
-    const accent = resolveAccentTheme(vscode.workspace.getConfiguration('cpRunner'));
+    const theme = resolveUiTheme(vscode.workspace.getConfiguration('cpRunner'));
     const nonce = crypto.randomBytes(16).toString('hex');
     const report = this.lastReport;
 
@@ -218,8 +229,8 @@ export class SetupWizardPanel {
 
     const summaryBanner = report
       ? report.ready
-        ? `<div class="banner banner-ok">✅ ${escapeHtml(m.wizard.readyBanner)}</div>`
-        : `<div class="banner banner-warn">⚠ ${escapeHtml(m.wizard.notReadyBanner)}</div>`
+        ? `<div class="banner banner-ok">● ${escapeHtml(m.wizard.readyBanner)}</div>`
+        : `<div class="banner banner-warn">○ ${escapeHtml(m.wizard.notReadyBanner)}</div>`
       : '';
 
     const cardsHtml = report ? report.items.map((item) => this.renderCard(item)).join('\n') : '';
@@ -228,7 +239,7 @@ export class SetupWizardPanel {
     if (this.lastVerify) {
       const v = this.lastVerify;
       const cls = v.ok ? 'verify-ok' : 'verify-fail';
-      const msg = v.ok ? `✅ ${m.wizard.verifySuccess}` : `❌ ${m.wizard.verifyFail}`;
+      const msg = v.ok ? `✓ ${m.wizard.verifySuccess}` : `✗ ${m.wizard.verifyFail}`;
       const outputText = [
         `Compiler: ${v.compilerUsed} (${v.durationMs} ms)`,
         v.stdout ? `Stdout:\n${v.stdout}` : '',
@@ -254,31 +265,29 @@ export class SetupWizardPanel {
   <title>${escapeHtml(m.wizard.title)}</title>
   <style>
     :root {
-      --cp-accent: ${accent.hex};
-      --cp-accent-secondary: ${accent.secondaryHex};
-      --cp-accent-rgb: ${accent.rgb};
-      --cp-accent-fg: ${accent.foreground};
-      --border: var(--vscode-panel-border, rgba(128,128,128,0.28));
-      --card-bg: var(--vscode-editorWidget-background, rgba(128,128,128,0.08));
-      --muted: var(--vscode-descriptionForeground, #9aa0a6);
-      --ok-fg: #3fb950;
-      --ok-bg: rgba(63, 185, 80, 0.14);
-      --warn-fg: #d29922;
-      --warn-bg: rgba(210, 153, 34, 0.15);
-      --err-fg: #f85149;
-      --err-bg: rgba(248, 81, 73, 0.15);
+      --bg: ${theme.bg};
+      --surface: ${theme.surface};
+      --surface-hover: ${theme.surfaceHover};
+      --surface-active: ${theme.surfaceActive};
+      --fg: ${theme.fg};
+      --fg-muted: ${theme.fgMuted};
+      --fg-inv: ${theme.fgInverse};
+      --border: ${theme.border};
+      --border-strong: ${theme.borderStrong};
+      --neon-glow: ${theme.neonGlow};
+      --neon-soft: ${theme.neonSoft};
     }
     * { box-sizing: border-box; }
     body {
       font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, sans-serif);
-      color: var(--vscode-foreground);
-      background: var(--vscode-editor-background);
+      color: var(--fg);
+      background: var(--bg);
       margin: 0;
       padding: 24px;
       line-height: 1.5;
     }
     .container {
-      max-width: 860px;
+      max-width: 820px;
       margin: 0 auto;
     }
     .topbar {
@@ -287,16 +296,19 @@ export class SetupWizardPanel {
       align-items: flex-start;
       gap: 16px;
       flex-wrap: wrap;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
     }
     h1 {
-      margin: 0 0 6px 0;
-      font-size: 21px;
-      font-weight: 600;
+      margin: 0 0 4px 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
     }
     .subtitle {
       margin: 0;
-      color: var(--muted);
+      color: var(--fg-muted);
       font-size: 13px;
     }
     .controls {
@@ -309,89 +321,99 @@ export class SetupWizardPanel {
       padding: 4px 10px;
       border-radius: 999px;
       border: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--muted);
-      background: var(--card-bg);
+      font-size: 11.5px;
+      color: var(--fg-muted);
+      background: var(--surface);
     }
-    .lang-group {
+    .seg-group {
       display: inline-flex;
       border: 1px solid var(--border);
       border-radius: 6px;
-      overflow: hidden;
+      background: var(--surface);
+      padding: 2px;
+      gap: 2px;
     }
-    .lang-btn {
+    .seg-btn {
       background: transparent;
-      color: var(--muted);
+      color: var(--fg-muted);
       border: none;
-      padding: 5px 10px;
+      padding: 4px 9px;
+      border-radius: 4px;
       cursor: pointer;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
     }
-    .lang-btn.active {
-      background: var(--cp-accent);
-      color: var(--cp-accent-fg);
+    .seg-btn.active {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      box-shadow: var(--neon-soft);
     }
     .btn {
-      border: none;
-      border-radius: 5px;
-      padding: 7px 13px;
-      font-size: 12.5px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease;
     }
     .btn:disabled {
-      opacity: 0.6;
+      opacity: 0.55;
       cursor: wait;
     }
     .btn-primary {
-      background: linear-gradient(135deg, var(--cp-accent), var(--cp-accent-secondary));
-      color: var(--cp-accent-fg);
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      box-shadow: var(--neon-glow);
     }
     .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.08);
+      filter: brightness(0.92);
     }
     .btn-secondary {
-      background: var(--vscode-button-secondaryBackground);
-      color: var(--vscode-button-secondaryForeground);
+      background: var(--surface);
+      color: var(--fg);
+      border-color: var(--border);
     }
     .btn-secondary:hover:not(:disabled) {
-      background: var(--vscode-button-secondaryHoverBackground);
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
     }
     .banner {
-      padding: 12px 16px;
+      padding: 11px 14px;
       border-radius: 8px;
       margin-bottom: 14px;
       font-weight: 600;
-      font-size: 13.5px;
+      font-size: 13px;
     }
     .banner-ok {
-      background: var(--ok-bg);
-      color: var(--ok-fg);
-      border: 1px solid rgba(63, 185, 80, 0.35);
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--neon-soft);
     }
     .banner-warn {
-      background: var(--warn-bg);
-      color: var(--warn-fg);
-      border: 1px solid rgba(210, 153, 34, 0.35);
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px dashed var(--border-strong);
     }
     .note {
       font-size: 12.5px;
-      color: var(--muted);
-      margin-bottom: 18px;
+      color: var(--fg-muted);
+      margin-bottom: 16px;
       padding: 8px 12px;
-      border-left: 3px solid var(--cp-accent);
-      background: var(--card-bg);
+      border-left: 2px solid var(--border-strong);
+      background: var(--surface);
       border-radius: 0 6px 6px 0;
     }
     .cards {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
     .card {
-      background: var(--card-bg);
+      background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 14px 16px;
@@ -402,6 +424,7 @@ export class SetupWizardPanel {
       align-items: center;
       gap: 12px;
       margin-bottom: 6px;
+      flex-wrap: wrap;
     }
     .card-title-group {
       display: flex;
@@ -411,35 +434,47 @@ export class SetupWizardPanel {
     }
     .card h3 {
       margin: 0;
-      font-size: 14.5px;
+      font-size: 14px;
       font-weight: 600;
     }
     .tag {
       font-size: 11px;
-      padding: 2px 7px;
+      padding: 1px 7px;
       border-radius: 4px;
       border: 1px solid var(--border);
-      color: var(--muted);
+      color: var(--fg-muted);
     }
     .badge {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
       padding: 3px 9px;
       border-radius: 999px;
       white-space: nowrap;
     }
-    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
-    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
-    .badge-missing { background: var(--err-bg); color: var(--err-fg); }
+    .badge-ok {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      box-shadow: var(--neon-soft);
+    }
+    .badge-warn {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px dashed var(--border-strong);
+    }
+    .badge-missing {
+      background: var(--bg);
+      color: var(--fg-muted);
+      border: 1px solid var(--border);
+    }
     .desc {
       margin: 0 0 6px 0;
-      font-size: 13px;
-      color: var(--vscode-foreground);
+      font-size: 12.5px;
+      color: var(--fg);
     }
     .detail {
       font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 12px;
-      color: var(--muted);
+      font-size: 11.5px;
+      color: var(--fg-muted);
       margin-bottom: 10px;
       word-break: break-word;
     }
@@ -452,22 +487,22 @@ export class SetupWizardPanel {
     }
     .cmd {
       flex: 1;
-      min-width: 220px;
+      min-width: 200px;
       font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 12px;
+      font-size: 11.5px;
       padding: 7px 10px;
       border-radius: 5px;
-      background: var(--vscode-textCodeBlock-background, rgba(0,0,0,0.22));
+      background: var(--bg);
       border: 1px solid var(--border);
       overflow-x: auto;
       white-space: nowrap;
     }
     .verify-box {
-      margin-top: 18px;
+      margin-top: 16px;
       padding: 16px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: var(--card-bg);
+      background: var(--surface);
     }
     .verify-header {
       display: flex;
@@ -478,32 +513,33 @@ export class SetupWizardPanel {
     }
     .verify-box h3 {
       margin: 0 0 4px 0;
-      font-size: 14.5px;
+      font-size: 14px;
     }
     .verify-result {
       margin-top: 12px;
       padding: 10px 12px;
       border-radius: 6px;
+      background: var(--bg);
     }
     .verify-ok {
-      background: var(--ok-bg);
-      border: 1px solid rgba(63, 185, 80, 0.35);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--neon-soft);
     }
     .verify-fail {
-      background: var(--err-bg);
-      border: 1px solid rgba(248, 81, 73, 0.35);
+      border: 1px dashed var(--border-strong);
     }
     .verify-status {
       font-weight: 600;
       margin-bottom: 8px;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     pre {
       margin: 0;
       font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 12px;
+      font-size: 11.5px;
       white-space: pre-wrap;
       word-break: break-word;
+      color: var(--fg-muted);
     }
   </style>
 </head>
@@ -516,9 +552,13 @@ export class SetupWizardPanel {
       </div>
       <div class="controls">
         <span class="pill">${escapeHtml(platformBadge)}</span>
-        <div class="lang-group">
-          <button class="lang-btn ${this.lang === 'en' ? 'active' : ''}" data-action="lang" data-lang="en">EN</button>
-          <button class="lang-btn ${this.lang === 'vi' ? 'active' : ''}" data-action="lang" data-lang="vi">VI</button>
+        <div class="seg-group">
+          <button class="seg-btn ${theme.mode === 'dark' ? 'active' : ''}" data-action="theme" data-mode="dark">Dark</button>
+          <button class="seg-btn ${theme.mode === 'light' ? 'active' : ''}" data-action="theme" data-mode="light">Light</button>
+        </div>
+        <div class="seg-group">
+          <button class="seg-btn ${this.lang === 'en' ? 'active' : ''}" data-action="lang" data-lang="en">EN</button>
+          <button class="seg-btn ${this.lang === 'vi' ? 'active' : ''}" data-action="lang" data-lang="vi">VI</button>
         </div>
         <button class="btn btn-secondary" data-action="recheck">${escapeHtml(m.wizard.recheckBtn)}</button>
       </div>
@@ -559,6 +599,8 @@ export class SetupWizardPanel {
         vscode.postMessage({ type: 'install', id: target.getAttribute('data-id') });
       } else if (action === 'lang') {
         vscode.postMessage({ type: 'switchLang', lang: target.getAttribute('data-lang') });
+      } else if (action === 'theme') {
+        vscode.postMessage({ type: 'setUiTheme', mode: target.getAttribute('data-mode') });
       }
     });
   </script>

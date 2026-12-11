@@ -76,9 +76,7 @@ export class ExamModeManager implements vscode.Disposable {
 
     this.statusBarItem.text = enabled ? m.exam.statusOn : m.exam.statusOff;
     this.statusBarItem.tooltip = enabled ? m.exam.tooltipOn : m.exam.tooltipOff;
-    this.statusBarItem.backgroundColor = enabled
-      ? new vscode.ThemeColor('statusBarItem.warningBackground')
-      : undefined;
+    this.statusBarItem.backgroundColor = undefined;
   }
 
   public async toggle(): Promise<void> {

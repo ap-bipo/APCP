@@ -3,25 +3,24 @@ import * as vscode from 'vscode';
 import { ContestTimerManager, TimerMode, TimerSnapshot } from './contestTimer';
 import { ExamModeManager } from './examMode';
 import { getMessages, resolveLang } from './i18n';
-import {
-  ACCENT_PRESETS,
-  AccentThemeId,
-  normalizeHexColor,
-  resolveAccentTheme,
-} from './themePalette';
+import { resolveUiTheme, UiThemeMode } from './themePalette';
 
 const LAST_TIME_LIMIT_KEY = 'cpRunner.lastNonZeroTimeLimit';
 const VALID_STANDARDS = new Set(['c++14', 'c++17', 'c++20', 'c++23']);
-const VALID_ACCENT_IDS = new Set<AccentThemeId>([
-  'cyan',
-  'purple',
-  'emerald',
-  'amber',
-  'rose',
-  'custom',
-]);
-const MEMORY_OPTIONS = [256, 512, 1024, 2048, 4096, 8192];
-const STACK_OPTIONS = [64, 128, 256, 512];
+const MEMORY_OPTIONS = [
+  { value: 256, label: '256M' },
+  { value: 512, label: '512M' },
+  { value: 1024, label: '1G' },
+  { value: 2048, label: '2G' },
+  { value: 4096, label: '4G' },
+  { value: 8192, label: '8G' },
+];
+const STACK_OPTIONS = [
+  { value: 64, label: '64M' },
+  { value: 128, label: '128M' },
+  { value: 256, label: '256M' },
+  { value: 512, label: '512M' },
+];
 
 function escapeHtml(text: string): string {
   return text
@@ -32,15 +31,19 @@ function escapeHtml(text: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function buildSelectOptions(options: number[], current: number, unit: string): string {
-  const list = options.includes(current)
-    ? options
-    : [...options, current].sort((a, b) => a - b);
+function buildCompactSelectOptions(
+  options: readonly { value: number; label: string }[],
+  current: number
+): string {
+  const hasCurrent = options.some((o) => o.value === current);
+  const list = hasCurrent
+    ? [...options]
+    : [...options, { value: current, label: `${current}M` }].sort((a, b) => a.value - b.value);
 
   return list
-    .map((val) => {
-      const selected = val === current ? ' selected' : '';
-      return `<option value="${val}"${selected}>${val} ${unit}</option>`;
+    .map((opt) => {
+      const selected = opt.value === current ? ' selected' : '';
+      return `<option value="${opt.value}"${selected}>${escapeHtml(opt.label)}</option>`;
     })
     .join('');
 }
@@ -141,6 +144,15 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
       case 'openSettings':
         await vscode.commands.executeCommand('workbench.action.openSettings', 'cpRunner');
         break;
+      case 'setUiTheme':
+        if (message.value === 'dark' || message.value === 'light') {
+          await config.update(
+            'uiTheme',
+            message.value as UiThemeMode,
+            vscode.ConfigurationTarget.Global
+          );
+        }
+        break;
       case 'setTimeLimit': {
         const parsed = Number(message.value);
         if (Number.isFinite(parsed)) {
@@ -168,33 +180,11 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
         }
         break;
       }
-      case 'setCppStandard': {
+      case 'setCppStandard':
         if (typeof message.value === 'string' && VALID_STANDARDS.has(message.value)) {
           await config.update('cppStandard', message.value, vscode.ConfigurationTarget.Global);
         }
         break;
-      }
-      case 'setAccentTheme': {
-        if (
-          typeof message.value === 'string' &&
-          VALID_ACCENT_IDS.has(message.value as AccentThemeId)
-        ) {
-          await config.update('accentTheme', message.value, vscode.ConfigurationTarget.Global);
-        }
-        break;
-      }
-      case 'setCustomAccentColor': {
-        if (typeof message.value === 'string') {
-          const normalized = normalizeHexColor(message.value);
-          await config.update(
-            'customAccentColor',
-            normalized,
-            vscode.ConfigurationTarget.Global
-          );
-          await config.update('accentTheme', 'custom', vscode.ConfigurationTarget.Global);
-        }
-        break;
-      }
       case 'timerToggle':
         this.contestTimer.toggleStartPause();
         break;
@@ -224,7 +214,7 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
     const config = vscode.workspace.getConfiguration('cpRunner');
     const lang = resolveLang(config.get<string>('language', 'auto'));
     const m = getMessages(lang).sidebar;
-    const accent = resolveAccentTheme(config);
+    const theme = resolveUiTheme(config);
 
     const timeLimit = config.get<number>('timeLimit', 5);
     const isUnlimited = timeLimit <= 0;
@@ -235,48 +225,46 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
     const timer = this.contestTimer.getSnapshot();
     const nonce = crypto.randomBytes(16).toString('hex');
 
-    const timeLimitBadge = isUnlimited ? m.heuristicBadge : `${timeLimit}s · ${cppStd}`;
     const timerClass = timer.isFinished
       ? 'timer-display timer-finished'
       : timer.isWarning
         ? 'timer-display timer-warning'
-        : 'timer-display';
+        : timer.running
+          ? 'timer-display timer-running'
+          : 'timer-display';
 
-    const swatchesHtml = ACCENT_PRESETS.map((preset) => {
-      const label = lang === 'vi' ? preset.labelVi : preset.labelEn;
-      const activeClass = accent.id === preset.id ? ' swatch-active' : '';
-      return `<button class="swatch${activeClass}" data-cmd="setAccentTheme" data-value="${preset.id}" title="${escapeHtml(label)}" style="background: linear-gradient(135deg, ${preset.hex}, ${preset.secondaryHex});"></button>`;
-    }).join('');
-
-    const stdPillsHtml = ['c++14', 'c++17', 'c++20', 'c++23']
-      .map((std) => {
-        const active = cppStd === std ? ' pill-active' : '';
-        return `<button class="pill-btn${active}" data-cmd="setCppStandard" data-value="${std}">${std}</button>`;
-      })
-      .join('');
-
-    const timePresets = [
+    const timePillsHtml = [
       { val: 1, label: '1s' },
       { val: 2, label: '2s' },
       { val: 5, label: '5s' },
       { val: 0, label: '∞' },
-    ];
-    const timePillsHtml = timePresets
+    ]
       .map((item) => {
-        const isActive = isUnlimited ? item.val === 0 : timeLimit === item.val;
-        return `<button class="pill-btn${isActive ? ' pill-active' : ''}" data-cmd="setTimeLimit" data-value="${item.val}">${item.label}</button>`;
+        const active = isUnlimited ? item.val === 0 : timeLimit === item.val;
+        return `<button class="pill${active ? ' active' : ''}" data-cmd="setTimeLimit" data-value="${item.val}">${item.label}</button>`;
       })
       .join('');
 
-    const timerPresets = [
+    const stdPillsHtml = [
+      { val: 'c++14', label: '14' },
+      { val: 'c++17', label: '17' },
+      { val: 'c++20', label: '20' },
+      { val: 'c++23', label: '23' },
+    ]
+      .map((item) => {
+        const active = cppStd === item.val;
+        return `<button class="pill${active ? ' active' : ''}" data-cmd="setCppStandard" data-value="${item.val}" title="${item.val.toUpperCase()}">${item.label}</button>`;
+      })
+      .join('');
+
+    const timerPresetsHtml = [
       { mins: 120, label: '2h' },
       { mins: 180, label: '3h' },
       { mins: 300, label: '5h' },
-    ];
-    const timerPresetsHtml = timerPresets
+    ]
       .map((p) => {
-        const active = timer.countdownMinutes === p.mins ? ' pill-active' : '';
-        return `<button class="pill-btn timer-preset${active}" data-mins="${p.mins}">${p.label}</button>`;
+        const active = timer.countdownMinutes === p.mins;
+        return `<button class="micro-pill timer-preset${active ? ' active' : ''}" data-mins="${p.mins}">${p.label}</button>`;
       })
       .join('');
 
@@ -288,405 +276,534 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <style>
     :root {
-      --cp-accent: ${accent.hex};
-      --cp-accent-secondary: ${accent.secondaryHex};
-      --cp-accent-rgb: ${accent.rgb};
-      --cp-accent-fg: ${accent.foreground};
-      --cp-border: var(--vscode-panel-border, rgba(128,128,128,0.26));
-      --cp-card: var(--vscode-editorWidget-background, rgba(128,128,128,0.08));
-      --cp-muted: var(--vscode-descriptionForeground);
+      --bg: ${theme.bg};
+      --surface: ${theme.surface};
+      --surface-hover: ${theme.surfaceHover};
+      --surface-active: ${theme.surfaceActive};
+      --fg: ${theme.fg};
+      --fg-muted: ${theme.fgMuted};
+      --fg-inv: ${theme.fgInverse};
+      --border: ${theme.border};
+      --border-strong: ${theme.borderStrong};
+      --neon-glow: ${theme.neonGlow};
+      --neon-soft: ${theme.neonSoft};
+      --input-bg: ${theme.inputBg};
     }
     * { box-sizing: border-box; }
-    body {
-      font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, sans-serif);
-      color: var(--vscode-foreground);
-      padding: 10px;
+    html, body {
       margin: 0;
-      font-size: 12.5px;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, sans-serif);
+      font-size: 12px;
+      line-height: 1.3;
+      overflow-x: hidden;
     }
-    .brand-bar {
+    .wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 8px 12px;
+      width: 100%;
+    }
+    button, input, select {
+      font-family: inherit;
+      color: inherit;
+    }
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--fg);
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-width: 0;
+      transition: background 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease;
+    }
+    button:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+    button:active {
+      transform: scale(0.985);
+    }
+    .trunc {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    /* Header */
+    .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 8px 10px;
-      margin-bottom: 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(var(--cp-accent-rgb), 0.35);
-      background: linear-gradient(135deg, rgba(var(--cp-accent-rgb), 0.14), rgba(139, 92, 246, 0.08));
+      gap: 6px;
+      padding: 2px 2px 6px;
+      border-bottom: 1px solid var(--border);
     }
-    .brand-left {
-      display: flex;
+    .logo-wrap {
+      display: inline-flex;
       align-items: center;
-      gap: 8px;
       min-width: 0;
     }
-    .brand-name {
-      font-size: 14px;
-      font-weight: 800;
-      letter-spacing: 0.06em;
-    }
-    .brand-badge {
-      font-family: var(--vscode-editor-font-family, monospace);
-      font-size: 10.5px;
-      font-weight: 700;
-      padding: 2px 7px;
-      border-radius: 999px;
-      border: 1px solid rgba(var(--cp-accent-rgb), 0.45);
-      color: var(--cp-accent);
-      background: rgba(var(--cp-accent-rgb), 0.12);
-      white-space: nowrap;
-    }
-    .section-title {
-      font-size: 10.5px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--cp-muted);
-      margin: 12px 0 6px 0;
-    }
-    .btn-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .btn-row-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-    }
-    button {
-      border: none;
-      border-radius: 5px;
-      padding: 7px 9px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      text-align: left;
-      transition: filter 0.12s ease, background 0.12s ease, border-color 0.12s ease;
-    }
-    .btn-primary {
-      background: linear-gradient(135deg, var(--cp-accent), var(--cp-accent-secondary));
-      color: var(--cp-accent-fg);
-    }
-    .btn-primary:hover {
-      filter: brightness(1.08);
-    }
-    .btn-secondary {
-      background: var(--vscode-button-secondaryBackground);
-      color: var(--vscode-button-secondaryForeground);
-    }
-    .btn-secondary:hover {
-      background: var(--vscode-button-secondaryHoverBackground);
-    }
-    .btn-compact {
-      text-align: center;
-      font-size: 11.5px;
-      padding: 6px 7px;
-    }
-    .btn-heuristic-on {
-      background: rgba(var(--cp-accent-rgb), 0.18);
-      color: var(--cp-accent);
-      border: 1px solid rgba(var(--cp-accent-rgb), 0.6);
-    }
-    .btn-heuristic-on:hover {
-      background: rgba(var(--cp-accent-rgb), 0.26);
-    }
-    .btn-exam-on {
-      background: rgba(210, 153, 34, 0.22);
-      color: #f0b429;
-      border: 1px solid rgba(210, 153, 34, 0.5);
-    }
-    .btn-exam-on:hover {
-      background: rgba(210, 153, 34, 0.32);
-    }
-    .card {
-      border: 1px solid var(--cp-border);
-      background: var(--cp-card);
-      border-radius: 7px;
-      padding: 9px;
-    }
-    .seg-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 4px;
-      background: rgba(0, 0, 0, 0.18);
+    .theme-seg {
+      display: inline-flex;
+      padding: 2px;
+      gap: 2px;
       border-radius: 6px;
-      padding: 3px;
-      margin-bottom: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
     }
-    .seg-tab {
-      text-align: center;
-      padding: 4px 6px;
-      font-size: 11px;
-      font-weight: 600;
+    .theme-btn {
+      width: 22px;
+      height: 20px;
+      border: none;
       border-radius: 4px;
       background: transparent;
-      color: var(--cp-muted);
+      color: var(--fg-muted);
     }
-    .seg-tab.active {
-      background: var(--cp-accent);
-      color: var(--cp-accent-fg);
+    .theme-btn:hover {
+      background: var(--surface-hover);
+      color: var(--fg);
+    }
+    .theme-btn.active {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      box-shadow: var(--neon-soft);
+    }
+
+    /* Primary Actions */
+    .row-run {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 34px;
+      gap: 6px;
+    }
+    .btn-run {
+      height: 34px;
+      padding: 0 10px;
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      font-weight: 700;
+      font-size: 12.5px;
+      justify-content: space-between;
+      box-shadow: var(--neon-glow);
+    }
+    .btn-run:hover {
+      background: var(--surface-active);
+      border-color: var(--surface-active);
+      filter: brightness(0.94);
+    }
+    .btn-run-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+    .kbd {
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid currentColor;
+      opacity: 0.72;
+      flex-shrink: 0;
+    }
+    .btn-icon {
+      width: 34px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+
+    /* Mode Toggles */
+    .row-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px;
+    }
+    .btn-toggle {
+      height: 30px;
+      padding: 0 7px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .btn-toggle.on {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      box-shadow: var(--neon-soft);
+    }
+
+    /* Cards */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    /* Timer */
+    .timer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .seg-mini {
+      display: inline-flex;
+      padding: 2px;
+      gap: 2px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+    .seg-mini button {
+      border: none;
+      background: transparent;
+      color: var(--fg-muted);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 3px;
+    }
+    .seg-mini button.active {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+    }
+    .micro-row {
+      display: inline-flex;
+      gap: 3px;
+    }
+    .micro-pill {
+      padding: 2px 6px;
+      font-size: 10px;
+      font-weight: 600;
+      border-radius: 4px;
+      background: var(--bg);
+      color: var(--fg-muted);
+    }
+    .micro-pill.active {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
     }
     .timer-display {
       font-family: var(--vscode-editor-font-family, monospace);
       font-variant-numeric: tabular-nums;
-      font-size: 23px;
+      font-size: clamp(18px, 11.5vw, 24px);
       font-weight: 800;
       letter-spacing: 0.05em;
       text-align: center;
-      padding: 6px 4px;
-      margin-bottom: 8px;
+      padding: 7px 4px;
       border-radius: 6px;
-      background: rgba(0, 0, 0, 0.18);
-      border: 1px solid var(--cp-border);
-      color: var(--vscode-foreground);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--fg);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .timer-display.timer-running {
+      border-color: var(--border-strong);
+      box-shadow: var(--neon-soft);
     }
     .timer-display.timer-warning {
-      color: #fbbf24;
-      border-color: rgba(251, 191, 36, 0.55);
-      background: rgba(251, 191, 36, 0.12);
+      border-style: dashed;
+      border-color: var(--border-strong);
+      animation: monoPulse 1.4s ease-in-out infinite;
     }
     .timer-display.timer-finished {
-      color: #f87171;
-      border-color: rgba(248, 113, 113, 0.6);
-      background: rgba(248, 113, 113, 0.14);
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      box-shadow: var(--neon-glow);
     }
-    .timer-presets-row {
+    @keyframes monoPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+    .timer-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 30px;
+      gap: 5px;
+    }
+    .btn-sm {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .btn-sm.active-solid {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      box-shadow: var(--neon-soft);
+    }
+    .btn-sm-icon {
+      width: 30px;
+      height: 28px;
+    }
+    .timer-custom-row {
       display: flex;
-      gap: 4px;
-      margin-top: 7px;
+      gap: 5px;
       align-items: center;
     }
     .hidden {
       display: none !important;
     }
-    .pill-row {
-      display: flex;
-      gap: 4px;
-      flex-wrap: wrap;
+
+    /* Inputs & Selects */
+    input[type="number"], select {
+      background: var(--input-bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      height: 26px;
+      padding: 0 6px;
+      font-size: 11px;
+      font-family: var(--vscode-editor-font-family, monospace);
+      outline: none;
     }
-    .pill-btn {
+    input[type="number"]:focus, select:focus {
+      border-color: var(--border-strong);
+    }
+    .num-flex {
       flex: 1;
       min-width: 0;
       text-align: center;
-      padding: 4px 6px;
+    }
+    .btn-set {
+      height: 26px;
+      padding: 0 9px;
       font-size: 11px;
       font-weight: 600;
-      border-radius: 4px;
-      background: rgba(128, 128, 128, 0.16);
-      color: var(--vscode-foreground);
-      border: 1px solid transparent;
-    }
-    .pill-btn:hover {
-      border-color: rgba(var(--cp-accent-rgb), 0.45);
-    }
-    .pill-btn.pill-active {
-      background: rgba(var(--cp-accent-rgb), 0.2);
-      color: var(--cp-accent);
-      border-color: rgba(var(--cp-accent-rgb), 0.65);
-    }
-    .num-input, select {
-      background: var(--vscode-input-background);
-      color: var(--vscode-input-foreground);
-      border: 1px solid var(--vscode-input-border, var(--cp-border));
-      border-radius: 4px;
-      padding: 3px 6px;
-      font-size: 11.5px;
-      font-family: var(--vscode-editor-font-family, monospace);
-    }
-    .num-input {
-      width: 56px;
-      text-align: center;
-    }
-    .cfg-group {
-      margin-bottom: 8px;
-    }
-    .cfg-group:last-child {
-      margin-bottom: 0;
-    }
-    .cfg-label-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 4px;
-      font-size: 11.5px;
-      color: var(--cp-muted);
-    }
-    .cfg-select-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 3px 0;
-    }
-    .cfg-select-row label {
-      font-size: 11.5px;
-      color: var(--cp-muted);
-    }
-    .cfg-select-row select {
-      min-width: 96px;
-    }
-    .time-controls {
-      display: flex;
-      gap: 4px;
-      align-items: center;
-    }
-    .time-controls .pill-row {
-      flex: 1;
-    }
-    .accent-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .swatch-group {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-    }
-    .swatch {
-      width: 20px;
-      height: 20px;
-      padding: 0;
-      border-radius: 999px;
-      border: 2px solid rgba(255, 255, 255, 0.18);
       flex-shrink: 0;
     }
-    .swatch.swatch-active {
-      border-color: #ffffff;
-      box-shadow: 0 0 0 2px var(--cp-accent);
-      transform: scale(1.08);
+
+    /* Limits */
+    .field-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--fg-muted);
+      margin-bottom: 4px;
     }
-    .custom-color-wrap {
+    .field-val {
+      font-family: var(--vscode-editor-font-family, monospace);
+      font-weight: 700;
+      color: var(--fg);
+    }
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .pill {
+      height: 25px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 5px;
+      background: var(--bg);
+      color: var(--fg-muted);
+    }
+    .pill.active {
+      background: var(--surface-active);
+      color: var(--fg-inv);
+      border-color: var(--surface-active);
+      box-shadow: var(--neon-soft);
+    }
+    .inline-sec {
       display: flex;
       align-items: center;
-      gap: 5px;
-    }
-    input[type="color"] {
-      width: 24px;
-      height: 22px;
-      padding: 0;
-      border: 1px solid var(--cp-border);
-      border-radius: 4px;
-      background: transparent;
-      cursor: pointer;
-    }
-    .hex-readout {
-      font-family: var(--vscode-editor-font-family, monospace);
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 5px;
       font-size: 10.5px;
-      color: var(--cp-muted);
+      color: var(--fg-muted);
     }
-    .hint {
-      margin-top: 10px;
+    .num-fixed {
+      width: 56px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+    .sel-col {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .sel-col label {
+      font-size: 10.5px;
+      color: var(--fg-muted);
+    }
+    .sel-col select {
+      width: 100%;
+      min-width: 0;
+    }
+
+    /* Footer */
+    .btn-foot {
+      height: 28px;
+      padding: 0 8px;
       font-size: 11px;
-      color: var(--cp-muted);
-      line-height: 1.4;
+      font-weight: 600;
+      background: transparent;
+      color: var(--fg-muted);
+    }
+    .btn-foot:hover {
+      color: var(--fg);
+    }
+
+    @media (max-width: 195px) {
+      .kbd { display: none; }
+      .wrap { padding: 8px 6px; }
+      .card { padding: 6px; }
     }
   </style>
 </head>
 <body>
-  <div class="brand-bar">
-    <div class="brand-left">
-      <svg width="46" height="22" viewBox="0 0 46 22" fill="none" aria-hidden="true">
-        <rect x="0.5" y="0.5" width="45" height="21" rx="5.5" fill="#FFFFFF" stroke="${escapeHtml(accent.hex)}" stroke-opacity="0.6" stroke-width="1"/>
-        <path d="M6.2 16.2C7.6 12.5 9.1 8.4 10.1 5.6C11.4 8.5 12.8 12.4 12.8 15.8C12.8 16.2 12.5 16.5 12.1 16.6" stroke="#000000" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M5.2 12.8C6.8 11.4 9.4 11.4 11.2 11.7" stroke="#000000" stroke-width="2" stroke-linecap="round"/>
-        <path d="M16.9 15.3C16.7 12.2 16.3 9.2 15.7 6.9" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
-        <path d="M14.4 6.5C16.7 5.2 20.4 5.5 20.7 7.8C20.9 9.8 18.8 11.3 16.7 12" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
-        <path d="M27.3 9.9C27.2 8.2 25.1 8.1 23.6 9.5C22.2 11 21.8 13.8 23.1 15.1C24.4 16.3 26.8 15.8 28.1 14.4" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
-        <path d="M32.4 15.8C32.1 12.6 31.6 9.7 30.9 7.6" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
-        <path d="M29.4 7.1C31.9 6 36.1 6.2 36.5 8.5C36.8 10.5 34.6 11.9 32.2 12.6" stroke="#000000" stroke-width="2.1" stroke-linecap="round"/>
-      </svg>
-      <span class="brand-name">APCP</span>
+  <div class="wrap">
+    <!-- Minimal Header: Hand-drawn APCP Wordmark + Dark/Light Switch -->
+    <div class="header">
+      <div class="logo-wrap" title="APCP">
+        <svg width="52" height="22" viewBox="0 0 46 22" fill="none" aria-label="APCP">
+          <path d="M5.2 17.5C6.8 13.1 8.5 8.2 9.7 4.9C11.2 8.3 12.8 13 12.8 17C12.8 17.5 12.4 17.8 12 18" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 13.5C5.9 11.9 8.9 11.9 11 12.2" stroke="var(--fg)" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M17.2 16.5C17 12.8 16.5 9.2 15.8 6.4" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M14.3 5.9C17 4.4 21.3 4.8 21.7 7.5C22 9.9 19.5 11.6 17 12.5" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M29.4 9.9C29.3 7.9 26.8 7.8 25.1 9.4C23.5 11.2 23 14.6 24.5 16.2C26 17.6 28.8 17 30.3 15.3" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M35.4 17C35 13.2 34.4 9.7 33.6 7.2" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round"/>
+          <path d="M31.9 6.7C34.8 5.4 39.7 5.6 40.2 8.3C40.5 10.7 38 12.4 35.1 13.2" stroke="var(--fg)" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="theme-seg">
+        <button class="theme-btn${theme.mode === 'dark' ? ' active' : ''}" data-cmd="setUiTheme" data-value="dark" title="${escapeHtml(m.darkTooltip)}" aria-label="${escapeHtml(m.darkTooltip)}">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button class="theme-btn${theme.mode === 'light' ? ' active' : ''}" data-cmd="setUiTheme" data-value="light" title="${escapeHtml(m.lightTooltip)}" aria-label="${escapeHtml(m.lightTooltip)}">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+      </div>
     </div>
-    <span class="brand-badge">${escapeHtml(timeLimitBadge)}</span>
-  </div>
 
-  <div class="section-title">${escapeHtml(m.quickActionsTitle)}</div>
-  <div class="btn-stack">
-    <button class="btn-primary" data-cmd="run">${escapeHtml(m.runBtn)}</button>
-    <button class="btn-secondary" data-cmd="stop">${escapeHtml(m.stopBtn)}</button>
-    <button class="${isUnlimited ? 'btn-heuristic-on' : 'btn-secondary'}" data-cmd="toggleUnlimitedTime">
-      ${escapeHtml(isUnlimited ? m.heuristicOnBtn : m.heuristicOffBtn)}
-    </button>
-    <button class="${examEnabled ? 'btn-exam-on' : 'btn-secondary'}" data-cmd="toggleExamMode">
-      ${escapeHtml(examEnabled ? m.examOnBtn : m.examOffBtn)}
-    </button>
-    <div class="btn-row-2">
-      <button class="btn-secondary btn-compact" data-cmd="openSetupWizard">${escapeHtml(m.setupShortBtn)}</button>
-      <button class="btn-secondary btn-compact" data-cmd="openSettings">${escapeHtml(m.settingsShortBtn)}</button>
-    </div>
-  </div>
-
-  <div class="section-title">${escapeHtml(m.timerTitle)}</div>
-  <div class="card">
-    <div class="seg-tabs">
-      <button id="tab-countdown" class="seg-tab ${timer.mode === 'countdown' ? 'active' : ''}" data-timer-mode="countdown">${escapeHtml(m.countdownTab)}</button>
-      <button id="tab-stopwatch" class="seg-tab ${timer.mode === 'stopwatch' ? 'active' : ''}" data-timer-mode="stopwatch">${escapeHtml(m.stopwatchTab)}</button>
-    </div>
-    <div id="timer-display" class="${timerClass}">${escapeHtml(timer.displayText)}</div>
-    <div class="btn-row-2">
-      <button id="timer-toggle-btn" class="btn-primary btn-compact" data-cmd="timerToggle">
-        ${escapeHtml(timer.running ? m.pauseBtn : m.startBtn)}
+    <!-- Primary Run + Stop -->
+    <div class="row-run">
+      <button class="btn-run" data-cmd="run">
+        <span class="btn-run-left">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span class="trunc">${escapeHtml(m.runBtn)}</span>
+        </span>
+        <span class="kbd">F9</span>
       </button>
-      <button class="btn-secondary btn-compact" data-cmd="timerReset">${escapeHtml(m.resetBtn)}</button>
+      <button class="btn-icon" data-cmd="stop" title="${escapeHtml(m.stopTooltip)}" aria-label="${escapeHtml(m.stopTooltip)}">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+      </button>
     </div>
-    <div id="timer-countdown-controls" class="timer-presets-row${timer.mode === 'stopwatch' ? ' hidden' : ''}">
-      ${timerPresetsHtml}
-      <input id="timer-custom-min" class="num-input" type="number" min="1" max="600" value="${timer.countdownMinutes}" placeholder="${escapeHtml(m.customMinutesPlaceholder)}" />
-      <button id="timer-set-btn" class="pill-btn" style="flex:0 0 auto;padding:4px 8px;">${escapeHtml(m.setBtn)}</button>
+
+    <!-- Quick Mode Toggles -->
+    <div class="row-2">
+      <button class="btn-toggle${isUnlimited ? ' on' : ''}" data-cmd="toggleUnlimitedTime" title="${escapeHtml(m.unlimitedTooltip)}">
+        <span style="font-size:13px;line-height:1;flex-shrink:0">∞</span>
+        <span class="trunc">${escapeHtml(m.unlimitedLabel)}</span>
+      </button>
+      <button class="btn-toggle${examEnabled ? ' on' : ''}" data-cmd="toggleExamMode" title="${escapeHtml(m.examTooltip)}">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        <span class="trunc">${escapeHtml(m.examLabel)}</span>
+      </button>
+    </div>
+
+    <!-- Minimalist Timer Card -->
+    <div class="card">
+      <div class="timer-top">
+        <div class="seg-mini">
+          <button id="tab-countdown" class="${timer.mode === 'countdown' ? 'active' : ''}" data-timer-mode="countdown">${escapeHtml(m.countdownTab)}</button>
+          <button id="tab-stopwatch" class="${timer.mode === 'stopwatch' ? 'active' : ''}" data-timer-mode="stopwatch">${escapeHtml(m.stopwatchTab)}</button>
+        </div>
+        <div id="timer-presets-wrap" class="micro-row${timer.mode === 'stopwatch' ? ' hidden' : ''}">
+          ${timerPresetsHtml}
+        </div>
+      </div>
+
+      <div id="timer-display" class="${timerClass}">${escapeHtml(timer.displayText)}</div>
+
+      <div class="timer-actions">
+        <button id="timer-toggle-btn" class="btn-sm${timer.running ? ' active-solid' : ''}" data-cmd="timerToggle">
+          <span class="trunc">${escapeHtml(timer.running ? m.pauseBtn : m.startBtn)}</span>
+        </button>
+        <button class="btn-sm-icon" data-cmd="timerReset" title="${escapeHtml(m.resetTooltip)}" aria-label="${escapeHtml(m.resetTooltip)}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+
+      <div id="timer-countdown-controls" class="timer-custom-row${timer.mode === 'stopwatch' ? ' hidden' : ''}">
+        <input id="timer-custom-min" class="num-flex" type="number" min="1" max="600" value="${timer.countdownMinutes}" placeholder="${escapeHtml(m.customMinutesPlaceholder)}" />
+        <button id="timer-set-btn" class="btn-set">${escapeHtml(m.setBtn)}</button>
+      </div>
+    </div>
+
+    <!-- Compact Judge Limits Card -->
+    <div class="card">
+      <div>
+        <div class="field-head">
+          <span>${escapeHtml(m.timeLabel)}</span>
+          <span class="field-val">${escapeHtml(isUnlimited ? '∞' : `${timeLimit}s`)}</span>
+        </div>
+        <div class="grid-4">${timePillsHtml}</div>
+        <div class="inline-sec">
+          <span class="trunc">${escapeHtml(m.secHint)}</span>
+          <input id="cfg-time-limit" class="num-fixed" type="number" min="0" max="300" value="${timeLimit}" />
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="sel-col">
+          <label for="cfg-memory-limit">${escapeHtml(m.ramLabel)}</label>
+          <select id="cfg-memory-limit">
+            ${buildCompactSelectOptions(MEMORY_OPTIONS, memoryLimitMB)}
+          </select>
+        </div>
+        <div class="sel-col">
+          <label for="cfg-stack-limit">${escapeHtml(m.stackLabel)}</label>
+          <select id="cfg-stack-limit">
+            ${buildCompactSelectOptions(STACK_OPTIONS, stackLimitMB)}
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <div class="field-head">
+          <span>${escapeHtml(m.stdLabel)}</span>
+          <span class="field-val">${escapeHtml(cppStd)}</span>
+        </div>
+        <div class="grid-4">${stdPillsHtml}</div>
+      </div>
+    </div>
+
+    <!-- Footer Tools -->
+    <div class="row-2">
+      <button class="btn-foot" data-cmd="openSetupWizard">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        <span class="trunc">${escapeHtml(m.setupBtn)}</span>
+      </button>
+      <button class="btn-foot" data-cmd="openSettings">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span class="trunc">${escapeHtml(m.settingsBtn)}</span>
+      </button>
     </div>
   </div>
-
-  <div class="section-title">${escapeHtml(m.currentConfigTitle)}</div>
-  <div class="card">
-    <div class="cfg-group">
-      <div class="cfg-label-row">
-        <span>${escapeHtml(m.timeLimitLabel)}</span>
-        <span>${escapeHtml(isUnlimited ? m.unlimitedLabel : `${timeLimit}s`)}</span>
-      </div>
-      <div class="time-controls">
-        <div class="pill-row">${timePillsHtml}</div>
-        <input id="cfg-time-limit" class="num-input" type="number" min="0" max="300" value="${timeLimit}" />
-      </div>
-    </div>
-
-    <div class="cfg-select-row">
-      <label for="cfg-memory-limit">${escapeHtml(m.memoryLimitLabel)}</label>
-      <select id="cfg-memory-limit">
-        ${buildSelectOptions(MEMORY_OPTIONS, memoryLimitMB, 'MB')}
-      </select>
-    </div>
-
-    <div class="cfg-select-row">
-      <label for="cfg-stack-limit">${escapeHtml(m.stackLimitLabel)}</label>
-      <select id="cfg-stack-limit">
-        ${buildSelectOptions(STACK_OPTIONS, stackLimitMB, 'MB')}
-      </select>
-    </div>
-
-    <div class="cfg-group" style="margin-top:6px;">
-      <div class="cfg-label-row">
-        <span>${escapeHtml(m.standardLabel)}</span>
-      </div>
-      <div class="pill-row">${stdPillsHtml}</div>
-    </div>
-  </div>
-
-  <div class="section-title">${escapeHtml(m.accentColorTitle)}</div>
-  <div class="card">
-    <div class="accent-row">
-      <div class="swatch-group">${swatchesHtml}</div>
-      <div class="custom-color-wrap" title="${escapeHtml(m.customHexLabel)}">
-        <input id="custom-hex-picker" type="color" value="${escapeHtml(accent.hex)}" />
-        <span id="hex-readout" class="hex-readout">${escapeHtml(accent.hex)}</span>
-      </div>
-    </div>
-  </div>
-
-  <div class="hint">${escapeHtml(m.shortcutHint)}</div>
 
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
@@ -762,19 +879,6 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
       });
     }
 
-    const hexPicker = document.getElementById('custom-hex-picker');
-    const hexReadout = document.getElementById('hex-readout');
-    if (hexPicker) {
-      hexPicker.addEventListener('input', () => {
-        if (hexReadout) {
-          hexReadout.textContent = hexPicker.value.toUpperCase();
-        }
-      });
-      hexPicker.addEventListener('change', () => {
-        vscode.postMessage({ command: 'setCustomAccentColor', value: hexPicker.value });
-      });
-    }
-
     window.addEventListener('message', (event) => {
       const msg = event.data;
       if (!msg || msg.type !== 'timerTick' || !msg.snapshot) return;
@@ -787,12 +891,18 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
           ? 'timer-display timer-finished'
           : snap.isWarning
             ? 'timer-display timer-warning'
-            : 'timer-display';
+            : snap.running
+              ? 'timer-display timer-running'
+              : 'timer-display';
       }
 
       const toggleBtn = document.getElementById('timer-toggle-btn');
       if (toggleBtn) {
-        toggleBtn.textContent = snap.running ? PAUSE_LABEL : START_LABEL;
+        const labelSpan = toggleBtn.querySelector('.trunc');
+        if (labelSpan) {
+          labelSpan.textContent = snap.running ? PAUSE_LABEL : START_LABEL;
+        }
+        toggleBtn.classList.toggle('active-solid', Boolean(snap.running));
       }
 
       const tabCd = document.getElementById('tab-countdown');
@@ -800,6 +910,11 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
       if (tabCd && tabSw) {
         tabCd.classList.toggle('active', snap.mode === 'countdown');
         tabSw.classList.toggle('active', snap.mode === 'stopwatch');
+      }
+
+      const presetsWrap = document.getElementById('timer-presets-wrap');
+      if (presetsWrap) {
+        presetsWrap.classList.toggle('hidden', snap.mode !== 'countdown');
       }
 
       const cdControls = document.getElementById('timer-countdown-controls');
@@ -813,7 +928,7 @@ export class CpRunnerSidebarProvider implements vscode.WebviewViewProvider, vsco
 
       document.querySelectorAll('.timer-preset[data-mins]').forEach((el) => {
         const mins = Number(el.getAttribute('data-mins'));
-        el.classList.toggle('pill-active', mins === snap.countdownMinutes);
+        el.classList.toggle('active', mins === snap.countdownMinutes);
       });
     });
   </script>

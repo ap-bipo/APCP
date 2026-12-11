@@ -56,33 +56,28 @@ export interface Messages {
     customInvalid: string;
   };
   sidebar: {
-    quickActionsTitle: string;
     runBtn: string;
-    stopBtn: string;
-    heuristicOnBtn: string;
-    heuristicOffBtn: string;
-    heuristicBadge: string;
-    examOnBtn: string;
-    examOffBtn: string;
-    setupShortBtn: string;
-    settingsShortBtn: string;
-    timerTitle: string;
+    stopTooltip: string;
+    unlimitedLabel: string;
+    unlimitedTooltip: string;
+    examLabel: string;
+    examTooltip: string;
     countdownTab: string;
     stopwatchTab: string;
     startBtn: string;
     pauseBtn: string;
-    resetBtn: string;
+    resetTooltip: string;
     customMinutesPlaceholder: string;
     setBtn: string;
-    currentConfigTitle: string;
-    timeLimitLabel: string;
-    memoryLimitLabel: string;
-    stackLimitLabel: string;
-    standardLabel: string;
-    unlimitedLabel: string;
-    accentColorTitle: string;
-    customHexLabel: string;
-    shortcutHint: string;
+    timeLabel: string;
+    secHint: string;
+    ramLabel: string;
+    stackLabel: string;
+    stdLabel: string;
+    setupBtn: string;
+    settingsBtn: string;
+    darkTooltip: string;
+    lightTooltip: string;
   };
   wizard: {
     title: string;
@@ -137,13 +132,13 @@ const EN_MESSAGES: Messages = {
     stoppedProcess: 'Sent stop signal (Ctrl+C) to APCP terminal.',
     noRunningTerminal: 'No active APCP terminal is currently open.',
     unlimitedEnabled:
-      'APCP: Unlimited Time (Heuristic Mode) ON — Memory Limit active; use Ctrl+C / Stop to interrupt.',
+      'APCP: Unlimited Time (Heuristic Mode) ON — Memory Limit active; press Ctrl+C / Stop to interrupt.',
     unlimitedDisabled: (seconds: number) =>
       `APCP: Time Limit restored to ${seconds}s.`,
   },
   exam: {
-    statusOn: '$(shield) Exam Mode: ON',
-    statusOff: '$(mortar-board) Exam Mode: OFF',
+    statusOn: '$(shield) Exam: ON',
+    statusOff: '$(mortar-board) Exam',
     tooltipOn:
       'Exam Mode is ON (autocomplete & IntelliSense disabled). Click to restore your original settings.',
     tooltipOff:
@@ -162,7 +157,7 @@ const EN_MESSAGES: Messages = {
     statusTooltipWarning: (remaining: string) =>
       `APCP Timer: ${remaining} remaining (≤ 15 min warning). Click for controls.`,
     statusTooltipFinished: 'APCP Timer: Time is up! Click to reset or choose a new duration.',
-    timeUpWarning: '⏰ APCP Contest Timer: Time is up!',
+    timeUpWarning: 'APCP Contest Timer: Time is up!',
     quickMenuTitle: 'APCP Contest Timer',
     quickMenuPlaceholder: 'Choose a timer action or contest preset',
     actionStart: '$(play) Start Timer',
@@ -178,57 +173,52 @@ const EN_MESSAGES: Messages = {
     customInvalid: 'Please enter a whole number between 1 and 600.',
   },
   sidebar: {
-    quickActionsTitle: 'Quick Actions',
-    runBtn: '▶ Build & Run C++ (F9)',
-    stopBtn: '⏹ Stop Running Process',
-    heuristicOnBtn: '∞ No Time Limit (Heuristic): ON',
-    heuristicOffBtn: '∞ No Time Limit (Heuristic): OFF',
-    heuristicBadge: '∞ HEURISTIC',
-    examOnBtn: '🛡️ Exam Mode: ON (Click to Restore)',
-    examOffBtn: '🎓 Exam Mode: OFF (Click to Enable)',
-    setupShortBtn: '🛠️ Setup C++17',
-    settingsShortBtn: '⚙️ Settings',
-    timerTitle: 'Contest Timer',
-    countdownTab: 'Countdown',
-    stopwatchTab: 'Stopwatch',
-    startBtn: '▶ Start',
-    pauseBtn: '⏸ Pause',
-    resetBtn: '↺ Reset',
+    runBtn: 'Run',
+    stopTooltip: 'Stop running process (Ctrl+C)',
+    unlimitedLabel: 'No Limit',
+    unlimitedTooltip: 'Toggle Unlimited Time (Heuristic / Output-Only mode — keeps Memory Limit active)',
+    examLabel: 'Exam',
+    examTooltip: 'Toggle Exam Mode (disables autocomplete & IntelliSense)',
+    countdownTab: 'Down',
+    stopwatchTab: 'Up',
+    startBtn: 'Start',
+    pauseBtn: 'Pause',
+    resetTooltip: 'Reset timer',
     customMinutesPlaceholder: 'Min',
     setBtn: 'Set',
-    currentConfigTitle: 'Quick Judge Limits',
-    timeLimitLabel: 'Time Limit (0 = ∞)',
-    memoryLimitLabel: 'Memory Limit',
-    stackLimitLabel: 'Stack Size',
-    standardLabel: 'C++ Standard',
-    unlimitedLabel: '∞ Unlimited',
-    accentColorTitle: 'Accent Color',
-    customHexLabel: 'Custom HEX',
-    shortcutHint: 'Shortcuts: F9 or Cmd/Ctrl + Alt + N in any .cpp file',
+    timeLabel: 'Time',
+    secHint: 'sec (0=∞)',
+    ramLabel: 'RAM',
+    stackLabel: 'Stack',
+    stdLabel: 'C++',
+    setupBtn: 'Setup',
+    settingsBtn: 'Config',
+    darkTooltip: 'Dark Mode (B&W)',
+    lightTooltip: 'Light Mode (B&W)',
   },
   wizard: {
-    title: 'APCP — C++17 Environment Setup (A → Z)',
+    title: 'APCP — C++17 Setup',
     subtitle:
-      'Check prerequisites, install missing tools in 1 click, and verify <bits/stdc++.h> compilation.',
-    recheckBtn: 'Re-check All',
-    verifyBtn: 'Verify C++17 & <bits/stdc++.h>',
-    verifyingBtn: 'Compiling & Running...',
-    installBtn: 'Install in Terminal',
-    reinstallBtn: 'Re-run Command',
+      'Check prerequisites, install missing tools, and verify <bits/stdc++.h> compilation.',
+    recheckBtn: 'Re-check',
+    verifyBtn: 'Verify C++17',
+    verifyingBtn: 'Verifying...',
+    installBtn: 'Install',
+    reinstallBtn: 'Re-run',
     installStarted: (name: string) =>
-      `Opened "APCP Setup" terminal to install ${name}. Click "Re-check All" when finished.`,
-    readyBanner: 'Environment is ready for C++17 Competitive Programming!',
+      `Opened "APCP Setup" terminal to install ${name}. Click "Re-check" when finished.`,
+    readyBanner: 'Environment is ready for C++17 Competitive Programming.',
     notReadyBanner:
-      'Some required tools are missing. Follow the steps below from top to bottom.',
+      'Some required tools are missing. Install them from top to bottom.',
     statusOk: 'Installed',
     statusWarn: 'Warning',
     statusMissing: 'Missing',
     requiredTag: 'Required',
     optionalTag: 'Recommended',
-    verifyTitle: 'Final Verification — Compile & Run C++17 Test',
+    verifyTitle: 'Verification — Compile & Run <bits/stdc++.h>',
     verifyDesc:
-      'Compiles a temporary C++17 program using #include <bits/stdc++.h> and runs it to confirm everything works.',
-    verifySuccess: 'C++17 & <bits/stdc++.h> compiled and ran successfully!',
+      'Compiles a temporary C++17 program using #include <bits/stdc++.h> to confirm everything works.',
+    verifySuccess: 'C++17 & <bits/stdc++.h> compiled and ran successfully.',
     verifyFail: 'Verification failed. Check compiler output below:',
     platformLabels: {
       macArm: 'macOS (Apple Silicon)',
@@ -293,8 +283,8 @@ const VI_MESSAGES: Messages = {
       `APCP: Đã khôi phục Time Limit về ${seconds}s.`,
   },
   exam: {
-    statusOn: '$(shield) Exam Mode: ON',
-    statusOff: '$(mortar-board) Exam Mode: OFF',
+    statusOn: '$(shield) Thi: ON',
+    statusOff: '$(mortar-board) Thi',
     tooltipOn:
       'Chế độ thi đang BẬT (đã tắt hết gợi ý code & IntelliSense). Bấm để khôi phục cài đặt cũ.',
     tooltipOff:
@@ -313,7 +303,7 @@ const VI_MESSAGES: Messages = {
     statusTooltipWarning: (remaining: string) =>
       `Đồng hồ APCP: Còn ${remaining} (cảnh báo ≤ 15 phút). Bấm để điều khiển.`,
     statusTooltipFinished: 'Đồng hồ APCP: Đã hết giờ! Bấm để đặt lại hoặc chọn mốc mới.',
-    timeUpWarning: '⏰ Đồng hồ thi APCP: Đã hết thời gian làm bài!',
+    timeUpWarning: 'Đồng hồ thi APCP: Đã hết thời gian làm bài!',
     quickMenuTitle: 'Đồng hồ làm bài APCP',
     quickMenuPlaceholder: 'Chọn thao tác đồng hồ hoặc mốc thời gian thi',
     actionStart: '$(play) Bắt đầu chạy đồng hồ',
@@ -329,57 +319,52 @@ const VI_MESSAGES: Messages = {
     customInvalid: 'Vui lòng nhập số nguyên từ 1 đến 600.',
   },
   sidebar: {
-    quickActionsTitle: 'Thao tác nhanh',
-    runBtn: '▶ Biên dịch & Chạy C++ (F9)',
-    stopBtn: '⏹ Dừng chương trình đang chạy',
-    heuristicOnBtn: '∞ Không giới hạn (Heuristic): BẬT',
-    heuristicOffBtn: '∞ Không giới hạn (Heuristic): TẮT',
-    heuristicBadge: '∞ HEURISTIC',
-    examOnBtn: '🛡️ Exam Mode: ĐANG BẬT (Bấm để tắt)',
-    examOffBtn: '🎓 Exam Mode: ĐANG TẮT (Bấm để bật)',
-    setupShortBtn: '🛠️ Cài C++17',
-    settingsShortBtn: '⚙️ Cài đặt',
-    timerTitle: 'Đồng hồ làm bài',
-    countdownTab: 'Đếm ngược',
-    stopwatchTab: 'Bấm giờ',
-    startBtn: '▶ Chạy',
-    pauseBtn: '⏸ Tạm dừng',
-    resetBtn: '↺ Đặt lại',
+    runBtn: 'Chạy',
+    stopTooltip: 'Dừng chương trình (Ctrl+C)',
+    unlimitedLabel: 'Vô hạn',
+    unlimitedTooltip: 'Bật/tắt chế độ Không giới hạn thời gian (Heuristic / Output-Only — vẫn giữ giới hạn RAM)',
+    examLabel: 'Thi',
+    examTooltip: 'Bật/tắt chế độ phòng thi (tắt toàn bộ gợi ý code & IntelliSense)',
+    countdownTab: 'Đếm',
+    stopwatchTab: 'Bấm',
+    startBtn: 'Chạy',
+    pauseBtn: 'Dừng',
+    resetTooltip: 'Đặt lại đồng hồ',
     customMinutesPlaceholder: 'Phút',
     setBtn: 'Đặt',
-    currentConfigTitle: 'Cấu hình chấm nhanh',
-    timeLimitLabel: 'Time Limit (0 = ∞)',
-    memoryLimitLabel: 'Giới hạn RAM',
-    stackLimitLabel: 'Kích thước Stack',
-    standardLabel: 'Chuẩn C++',
-    unlimitedLabel: '∞ Vô hạn',
-    accentColorTitle: 'Màu nhấn giao diện',
-    customHexLabel: 'Màu HEX tùy ý',
-    shortcutHint: 'Phím tắt: F9 hoặc Cmd/Ctrl + Alt + N trong file .cpp',
+    timeLabel: 'Thời gian',
+    secHint: 'giây (0=∞)',
+    ramLabel: 'RAM',
+    stackLabel: 'Stack',
+    stdLabel: 'C++',
+    setupBtn: 'Cài đặt',
+    settingsBtn: 'Tùy chọn',
+    darkTooltip: 'Chế độ Tối (Đen & Trắng)',
+    lightTooltip: 'Chế độ Sáng (Trắng & Đen)',
   },
   wizard: {
-    title: 'APCP — Cài đặt môi trường C++17 (A → Z)',
+    title: 'APCP — Cài đặt C++17',
     subtitle:
-      'Tự động kiểm tra, cài công cụ còn thiếu bằng 1 nút bấm và chạy thử <bits/stdc++.h>.',
-    recheckBtn: 'Kiểm tra lại',
-    verifyBtn: 'Chạy thử C++17 & <bits/stdc++.h>',
-    verifyingBtn: 'Đang biên dịch & chạy...',
-    installBtn: 'Cài trong Terminal',
-    reinstallBtn: 'Chạy lại lệnh',
+      'Kiểm tra, cài đặt công cụ còn thiếu và chạy thử <bits/stdc++.h>.',
+    recheckBtn: 'Kiểm tra',
+    verifyBtn: 'Chạy thử C++17',
+    verifyingBtn: 'Đang chạy...',
+    installBtn: 'Cài đặt',
+    reinstallBtn: 'Chạy lại',
     installStarted: (name: string) =>
-      `Đã mở terminal "APCP Setup" để cài ${name}. Cài xong hãy bấm "Kiểm tra lại".`,
-    readyBanner: 'Môi trường đã sẵn sàng 100% cho lập trình thi đấu C++17!',
+      `Đã mở terminal "APCP Setup" để cài ${name}. Cài xong hãy bấm "Kiểm tra".`,
+    readyBanner: 'Môi trường đã sẵn sàng cho lập trình thi đấu C++17.',
     notReadyBanner:
-      'Một số thành phần bắt buộc còn thiếu. Hãy thực hiện lần lượt từng bước từ trên xuống.',
+      'Một số thành phần bắt buộc còn thiếu. Hãy cài đặt lần lượt từ trên xuống.',
     statusOk: 'Đã cài',
     statusWarn: 'Cảnh báo',
     statusMissing: 'Chưa có',
     requiredTag: 'Bắt buộc',
     optionalTag: 'Khuyên dùng',
-    verifyTitle: 'Bước cuối — Kiểm chứng biên dịch C++17 & <bits/stdc++.h>',
+    verifyTitle: 'Kiểm chứng — Biên dịch & Chạy <bits/stdc++.h>',
     verifyDesc:
-      'Biên dịch và chạy thử một file C++17 có #include <bits/stdc++.h> để xác nhận mọi thứ hoạt động chuẩn.',
-    verifySuccess: 'Biên dịch & chạy C++17 (<bits/stdc++.h>) thành công!',
+      'Biên dịch và chạy thử một file C++17 có #include <bits/stdc++.h> để xác nhận môi trường.',
+    verifySuccess: 'Biên dịch & chạy C++17 (<bits/stdc++.h>) thành công.',
     verifyFail: 'Kiểm chứng thất bại. Xem chi tiết lỗi biên dịch bên dưới:',
     platformLabels: {
       macArm: 'macOS (Apple Silicon)',

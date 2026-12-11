@@ -6,7 +6,7 @@ import { ExamModeManager } from './examMode';
 import { getMessages, resolveLang } from './i18n';
 import { SetupWizardPanel } from './setupWizard';
 import { CpRunnerSidebarProvider } from './sidebarView';
-import { resolveAccentTheme } from './themePalette';
+import { resolveUiTheme } from './themePalette';
 
 const CPP_EXTENSIONS = new Set(['.cpp', '.cc', '.cxx', '.c++', '.cp']);
 const LAST_TIME_LIMIT_KEY = 'cpRunner.lastNonZeroTimeLimit';
@@ -116,7 +116,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const keepExecutable = config.get<boolean>('keepExecutable', true);
     const enableWinCompat = config.get<boolean>('enableWindowsCompat', true);
     const clearTerminal = config.get<boolean>('clearTerminal', true);
-    const accent = resolveAccentTheme(config);
+    const uiTheme = resolveUiTheme(config);
 
     const scriptPath = toBashPath(
       path.join(context.extensionPath, 'scripts', 'run_cpp.sh')
@@ -133,7 +133,7 @@ export function activate(context: vscode.ExtensionContext): void {
       `CP_KEEP_EXE=${shQuote(String(keepExecutable))}`,
       `CP_WIN_COMPAT=${shQuote(String(enableWinCompat))}`,
       `CP_LANG=${shQuote(lang)}`,
-      `CP_ACCENT_RGB=${shQuote(accent.ansiRgb)}`,
+      `CP_THEME=${shQuote(uiTheme.mode)}`,
     ].join(' ');
 
     const prefix = clearTerminal ? 'clear && ' : '';
